@@ -2,7 +2,9 @@ services:
 
   app:
     build: ./order-service
+    image: cloudpulse-order-service:local
     container_name: cloudpulse-app
+    mem_limit: 384m
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/cloudpulse
       DB_USERNAME: cloudpulse
@@ -15,7 +17,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
       interval: 30s
       timeout: 5s
       retries: 3

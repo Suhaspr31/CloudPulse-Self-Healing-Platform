@@ -13,8 +13,7 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* && \
-    groupadd -r spring && \
+RUN groupadd -r spring && \
     useradd -r -g spring spring
 
 COPY --from=builder /build/target/*.jar app.jar

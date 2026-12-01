@@ -2,15 +2,19 @@ package com.cloudpulse.orders.Entity;
 
 import jakarta.persistence.*;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "orders")
-public class Order {
+public class Order implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     private String customerName;
     private String productName;
     private Integer quantity;
@@ -18,9 +22,9 @@ public class Order {
     private LocalDateTime createdAt;
 
     @PrePersist
-    public void onCreate(){
+    public void onCreate() {
         createdAt = LocalDateTime.now();
-        if(status == null){
+        if (status == null) {
             status = "Created";
         }
     }
