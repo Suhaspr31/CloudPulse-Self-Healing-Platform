@@ -89,10 +89,49 @@ jobs:
           docker image inspect \
             cloudpulse-order-service:sha-${GITHUB_SHA}
 
+      - name: Export Docker image for scanning
+        run: |
+          docker save \
+            cloudpulse-order-service:sha-${GITHUB_SHA} \
+            -o cloudpulse-image.tar
+
+      - name: Generate Trivy vulnerability report
+        run: |
+          docker run --rm \
+            -v "$PWD:/scan" \
+            aquasec/trivy:latest image \
+            --input /scan/cloudpulse-image.tar \
+            --scanners vuln \
+            --format table \
+            --output /scan/trivy-report.txt \
+            --exit-code 0
+
+          cat trivy-report.txt
+
+      - name: Enforce vulnerability security gate
+        run: |
+          docker run --rm \
+            -v "$PWD:/scan" \
+            aquasec/trivy:latest image \
+            --input /scan/cloudpulse-image.tar \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1
+
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-security-report
+          path: trivy-report.txt
+          retention-days: 7
+
       - name: Build summary
         run: |
           echo "## CloudPulse CI Results" >> "$GITHUB_STEP_SUMMARY"
           echo "- Java compilation: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Automated tests: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Docker image build: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Vulnerability security gate: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
