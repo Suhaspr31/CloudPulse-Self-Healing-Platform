@@ -1,0 +1,21 @@
+Starting cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine...
+[2026-12-10T08:51:14Z] [INFO] No application-down alert. No recovery required.
+cloudpulse-healing.service: Deactivated successfully.
+Finished cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine.
+Starting cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine...
+[2026-12-10T08:51:45Z] [INFO] No application-down alert. No recovery required.
+cloudpulse-healing.service: Deactivated successfully.
+Finished cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine.
+Starting cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine...
+[2026-12-10T08:52:16Z] [WARN] ApplicationDown alert is firing.
+[2026-12-10T08:52:24Z] [WARN] Application liveness check failed.
+[2026-12-10T08:52:24Z] [WARN] Initiating automatic application recovery.
+cloudpulse-app
+[2026-12-10T08:52:34Z] [INFO] Container restarted. Verifying application recovery.
+[2026-12-10T08:52:50Z] [INFO] RECOVERY_SUCCESS: Application liveness restored.
+cloudpulse-healing.service: Deactivated successfully.
+Finished cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine.
+Starting cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine...
+[2026-12-10T08:53:21Z] [INFO] No application-down alert. No recovery required.
+cloudpulse-healing.service: Deactivated successfully.
+Finished cloudpulse-healing.service - CloudPulse Automated Self-Healing Engine.

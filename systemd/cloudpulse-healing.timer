@@ -1,0 +1,11 @@
+[Unit]
+Description=Run CloudPulse Self-Healing Every 30 Seconds
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=cloudpulse-healing.service
+
+[Install]
+WantedBy=timers.target

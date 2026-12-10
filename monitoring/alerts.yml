@@ -1,0 +1,62 @@
+groups:
+  - name: cloudpulse-alerts
+    rules:
+
+      - alert: ApplicationDown
+        expr: up{job="cloudpulse-app"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CloudPulse application is down"
+          description: "Prometheus cannot scrape the application."
+
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{uri=~"/api/.*",status=~"5.."}[2m]))
+            /
+            sum(rate(http_server_requests_seconds_count{uri=~"/api/.*"}[2m]))
+          ) * 100 > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High HTTP server error rate"
+          description: "More than 10 percent of API requests are failing."
+
+      - alert: HighResponseLatency
+        expr: |
+          sum(rate(http_server_requests_seconds_sum{uri=~"/api/.*"}[2m]))
+          /
+          sum(rate(http_server_requests_seconds_count{uri=~"/api/.*"}[2m]))
+          > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High API response latency"
+          description: "Average API response time exceeds 500 milliseconds."
+
+      - alert: HighJVMMemoryUsage
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{area="heap"})
+            /
+            sum(jvm_memory_max_bytes{area="heap"})
+          ) * 100 > 80
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High JVM heap utilization"
+          description: "JVM heap usage exceeds 80 percent."
+
+      - alert: HighCPUUsage
+        expr: process_cpu_usage{job="cloudpulse-app"} > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High application CPU usage"
+          description: "Application process CPU usage exceeds 80 percent."

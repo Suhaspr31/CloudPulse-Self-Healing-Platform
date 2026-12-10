@@ -4,3 +4,6 @@ target/
 *.log
 
 .env
+
+# Sanitized recovery test evidence
+!docs/evidence/self-healing-recovery.log
