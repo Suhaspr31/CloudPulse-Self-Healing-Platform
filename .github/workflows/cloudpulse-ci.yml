@@ -80,7 +80,7 @@ jobs:
 
       - name: Build Docker image
         run: |
-          docker build \
+          docker build --pull \
             -t cloudpulse-order-service:sha-${GITHUB_SHA} \
             ./order-service
 

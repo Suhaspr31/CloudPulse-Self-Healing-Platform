@@ -13,6 +13,13 @@ FROM eclipse-temurin:25-jre
 
 WORKDIR /app
 
+# Apply available operating system security updates
+RUN apt-get update && \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Run the application as a non-root user
 RUN groupadd -r spring && \
     useradd -r -g spring spring
 
