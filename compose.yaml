@@ -2,7 +2,7 @@ services:
 
   app:
     build: ./order-service
-    image: cloudpulse-order-service:local
+    image: ${CLOUDPULSE_IMAGE:-cloudpulse-order-service:local}
     container_name: cloudpulse-app
     mem_limit: 384m
     environment:

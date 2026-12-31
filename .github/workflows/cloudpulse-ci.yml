@@ -265,3 +265,111 @@ jobs:
           echo "- Image tag: $IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
           echo "- Image digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment URI: $DIGEST_URI" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-to-ec2:
+    name: Deploy Verified Image to EC2
+    needs: publish-to-ecr
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: ap-southeast-2
+      EC2_INSTANCE_ID: i-0148255b532c870f9
+      IMAGE_URI: ${{ needs.publish-to-ecr.outputs.image_uri }}
+      AWS_PAGER: ""
+
+    steps:
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::895757147406:role/cloudpulse-github-actions-role
+          aws-region: ap-southeast-2
+          role-session-name: CloudPulseDeployment
+          role-duration-seconds: 3600
+
+      - name: Deploy verified image using AWS SSM
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$IMAGE_URI" =~ ^895757147406\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/cloudpulse-order-service@sha256:[a-f0-9]{64}$ ]]; then
+            echo "Invalid deployment image URI."
+            exit 1
+          fi
+
+          COMMAND_ID=$(aws ssm send-command \
+            --region "$AWS_REGION" \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "CloudPulse deployment $GITHUB_SHA" \
+            --parameters "commands=/usr/local/bin/cloudpulse-deploy $IMAGE_URI,executionTimeout=1200" \
+            --timeout-seconds 300 \
+            --query 'Command.CommandId' \
+            --output text)
+
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+          echo "SSM Command ID: $COMMAND_ID"
+
+      - name: Monitor deployment and verify result
+        shell: bash
+        env:
+          COMMAND_ID: ${{ steps.deploy.outputs.command_id }}
+        run: |
+          set -euo pipefail
+
+          DEADLINE=$(( $(date +%s) + 1560 ))
+
+          while (( $(date +%s) < DEADLINE )); do
+
+            if ! RESULT=$(aws ssm get-command-invocation \
+              --region "$AWS_REGION" \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --output json); then
+              sleep 10
+              continue
+            fi
+
+            STATUS=$(jq -r '.Status' <<< "$RESULT")
+
+            echo "Deployment status: $STATUS"
+
+            case "$STATUS" in
+              Success)
+                jq -r '.StandardOutputContent, .StandardErrorContent' <<< "$RESULT"
+
+                echo "## CloudPulse Deployment Results" >> "$GITHUB_STEP_SUMMARY"
+                echo "- Deployment: Successful" >> "$GITHUB_STEP_SUMMARY"
+                echo "- Image: $IMAGE_URI" >> "$GITHUB_STEP_SUMMARY"
+                echo "- SSM command: $COMMAND_ID" >> "$GITHUB_STEP_SUMMARY"
+                echo "- Application verification: Passed" >> "$GITHUB_STEP_SUMMARY"
+
+                exit 0
+                ;;
+
+              Pending|InProgress|Delayed|Cancelling)
+                sleep 10
+                ;;
+
+              *)
+                jq -r '.StandardOutputContent, .StandardErrorContent' <<< "$RESULT"
+
+                echo "Deployment failed with status: $STATUS"
+                echo "## CloudPulse Deployment Failed" >> "$GITHUB_STEP_SUMMARY"
+                echo "- SSM status: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+                echo "- SSM command: $COMMAND_ID" >> "$GITHUB_STEP_SUMMARY"
+
+                exit 1
+                ;;
+            esac
+          done
+
+          echo "Deployment monitoring timed out."
+          echo "Inspect SSM command $COMMAND_ID before retrying."
+          exit 1
