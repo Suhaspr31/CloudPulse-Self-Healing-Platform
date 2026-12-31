@@ -89,6 +89,38 @@ jobs:
           docker image inspect \
             cloudpulse-order-service:sha-${GITHUB_SHA}
 
+      - name: Smoke test Docker runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cleanup() {
+            docker logs cloudpulse-smoke 2>&1 | tail -100 || true
+            docker rm -f cloudpulse-smoke >/dev/null 2>&1 || true
+          }
+
+          trap cleanup EXIT
+
+          docker run -d --name cloudpulse-smoke --network host             -e DB_URL             -e DB_USERNAME             -e DB_PASSWORD             -e REDIS_HOST             -e REDIS_PORT             cloudpulse-order-service:sha-${GITHUB_SHA}
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/actuator/health/readiness; then
+              echo
+              echo "Docker runtime smoke test passed."
+              exit 0
+            fi
+
+            if [[ "$(docker inspect -f '{{.State.Running}}' cloudpulse-smoke)" != "true" ]]; then
+              echo "Application container exited unexpectedly."
+              exit 1
+            fi
+
+            sleep 2
+          done
+
+          echo "Application readiness verification timed out."
+          exit 1
+
       - name: Export Docker image for scanning
         run: |
           docker save \
@@ -99,6 +131,7 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD:/scan" \
+            -v "$PWD/.trivy-cache:/root/.cache/trivy" \
             aquasec/trivy:latest image \
             --input /scan/cloudpulse-image.tar \
             --scanners vuln \
@@ -112,6 +145,7 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD:/scan" \
+            -v "$PWD/.trivy-cache:/root/.cache/trivy" \
             aquasec/trivy:latest image \
             --input /scan/cloudpulse-image.tar \
             --scanners vuln \

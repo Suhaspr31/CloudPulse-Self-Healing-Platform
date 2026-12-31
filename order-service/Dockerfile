@@ -19,6 +19,9 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+# Remove unused Pebble binary containing vulnerable Go dependencies
+RUN rm -f /usr/bin/pebble && test ! -e /usr/bin/pebble
+
 # Run the application as a non-root user
 RUN groupadd -r spring && \
     useradd -r -g spring spring
