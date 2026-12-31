@@ -44,7 +44,7 @@ write_state() {
     local target="$1"
     local value="$2"
 
-    printf '%s\n' "$value" > "${target}.tmp"
+    printf '%s\n' "$value" > "${target}.tmp" || return 1
     mv -f "${target}.tmp" "$target"
 }
 
