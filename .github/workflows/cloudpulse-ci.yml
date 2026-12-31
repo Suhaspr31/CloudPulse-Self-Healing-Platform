@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: cloudpulse-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build-and-test:
@@ -127,6 +127,22 @@ jobs:
           path: trivy-report.txt
           retention-days: 7
 
+      - name: Generate verified image checksum
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: sha256sum cloudpulse-image.tar > cloudpulse-image.tar.sha256
+
+      - name: Upload verified Docker image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-docker-image
+          path: |
+            cloudpulse-image.tar
+            cloudpulse-image.tar.sha256
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
       - name: Build summary
         run: |
           echo "## CloudPulse CI Results" >> "$GITHUB_STEP_SUMMARY"
@@ -135,3 +151,83 @@ jobs:
           echo "- Docker image build: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Vulnerability security gate: Passed" >> "$GITHUB_STEP_SUMMARY"
           echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-to-ecr:
+    name: Publish Verified Image to Amazon ECR
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: ap-southeast-2
+      ECR_REPOSITORY: cloudpulse-order-service
+      AWS_ACCOUNT_ID: '895757147406'
+
+    outputs:
+      image_uri: ${{ steps.publish.outputs.image_uri }}
+
+    steps:
+      - name: Download verified Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-docker-image
+
+      - name: Verify image integrity
+        run: sha256sum -c cloudpulse-image.tar.sha256
+
+      - name: Load verified Docker image
+        run: |
+          docker load -i cloudpulse-image.tar
+          docker image inspect cloudpulse-order-service:sha-${GITHUB_SHA}
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::895757147406:role/cloudpulse-github-actions-role
+          aws-region: ap-southeast-2
+          role-session-name: CloudPulseGitHubActions
+          role-duration-seconds: 1800
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Authenticate Docker to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Tag and publish verified image
+        id: publish
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          IMAGE_TAG="sha-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          IMAGE_URI="${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          docker tag "cloudpulse-order-service:sha-${GITHUB_SHA}" "$IMAGE_URI"
+
+          docker push "$IMAGE_URI"
+
+          DIGEST=$(aws ecr batch-get-image             --repository-name "$ECR_REPOSITORY"             --image-ids imageTag="$IMAGE_TAG"             --query 'images[0].imageId.imageDigest'             --output text)
+
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "Invalid image digest returned by ECR"
+            exit 1
+          fi
+
+          DIGEST_URI="${REGISTRY}/${ECR_REPOSITORY}@${DIGEST}"
+
+          echo "image_uri=$DIGEST_URI" >> "$GITHUB_OUTPUT"
+
+          echo "## Amazon ECR Publishing Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "- AWS OIDC authentication: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image integrity verification: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image publishing: Passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image tag: $IMAGE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Image digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment URI: $DIGEST_URI" >> "$GITHUB_STEP_SUMMARY"
